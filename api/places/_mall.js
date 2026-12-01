@@ -47,7 +47,7 @@ async function mallHere(req, res) {
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return send(res, 400, { error: 'lat and lng are required' });
   const me = { lat, lng };
   // Which mall is this spot in? Remembered for a month per ~100 m square.
-  const found = await cached(`mallhere:v2:${lat.toFixed(3)}:${lng.toFixed(3)}`, 30 * 86400, async () => {
+  const found = await cached(`mallhere:v3:${lat.toFixed(3)}:${lng.toFixed(3)}`, 30 * 86400, async () => {
     const d = await places('places:searchNearby', {
       method: 'POST',
       fieldMask: 'places.id,places.displayName,places.location,places.formattedAddress,places.userRatingCount',
@@ -60,7 +60,9 @@ async function mallHere(req, res) {
     // Shops inside a mall are sometimes tagged as malls too; the real mall is the one with the most reviews.
     const m = (d.places || []).filter((x) => x.location)
       .map((x) => ({ placeId: x.id, name: (x.displayName && x.displayName.text) || 'This mall', lat: x.location.latitude, lng: x.location.longitude, address: x.formattedAddress || null, n: x.userRatingCount || 0 }))
-      .filter((x) => dist(me, x) <= 350)
+      // Only real malls: within 200 m and with lots of Google reviews. Warehouses, offices and small
+      // buildings Google also tags as "shopping mall" have few reviews and are skipped.
+      .filter((x) => dist(me, x) <= 200 && x.n >= 1500)
       .sort((a, b) => b.n - a.n)[0];
     return m || { none: true };
   });

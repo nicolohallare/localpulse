@@ -84,7 +84,7 @@ export default function Discover({ loc, locNote, onRetryLocation, michelin, onOp
   const nearbyReq = useRef(0);
   // The mall you're standing in, if any, and whether to show only its restaurants (on by default).
   const [mallHere, setMallHere] = useState(null);
-  const [inMall, setInMall] = useState(true);
+  const [inMall, setInMall] = useState(false); // off by default: the person chooses
   const mallKey = useRef('');
   // Places you saved ("Want to try"). Reloaded each time you come back to Discover.
   const [wanted, setWanted] = useState([]);
@@ -116,7 +116,8 @@ export default function Discover({ loc, locNote, onRetryLocation, michelin, onOp
         getJSON(`/api/places/mall?lat=${loc.lat.toFixed(5)}&lng=${loc.lng.toFixed(5)}`)
           .then((d) => {
             if (mallKey.current !== mk) return;
-            const ok = d && d.mall && (d.places || []).length > 0;
+            const ok = d && d.mall && (d.places || []).length >= 8;
+            setInMall(false);
             setMallHere(ok ? d : null);
             if (ok) loadStats(d.places);
           })
@@ -433,10 +434,10 @@ export default function Discover({ loc, locNote, onRetryLocation, michelin, onOp
           {!craving && <section className="section">
             {!query && mallHere && (
               <div className="mall-here">
-                <span className="mall-here-txt"><span aria-hidden="true">🛍️</span> You’re at <strong>{mallHere.mall.name}</strong></span>
+                <span className="mall-here-txt"><span aria-hidden="true">🛍️</span> In <strong>{mallHere.mall.name}</strong>? See only its {mallHere.places.length} places to eat.</span>
                 <div className="seg" role="group" aria-label="What to show">
-                  <button className={inMall ? 'seg-on' : ''} aria-pressed={inMall} onClick={() => setInMall(true)}>Inside ({mallHere.places.length})</button>
                   <button className={!inMall ? 'seg-on' : ''} aria-pressed={!inMall} onClick={() => setInMall(false)}>All nearby</button>
+                  <button className={inMall ? 'seg-on' : ''} aria-pressed={inMall} onClick={() => setInMall(true)}>Inside the mall</button>
                 </div>
               </div>
             )}
