@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './styles.css';
-import { api, supabase, getLocation, DEFAULT_LOCATION, findVideoUrl, setCountry, currentMichelin } from './lib';
+import { api, supabase, getLocation, distanceM, DEFAULT_LOCATION, findVideoUrl, setCountry, currentMichelin } from './lib';
 import { Sheet, Spinner } from './ui';
 
 import { Icon } from './ui';
@@ -88,38 +88,69 @@ export default function App() {
 
   // Use the phone's location. If it's blocked, use the area the person picked before,
   // or ask them where they are (instead of silently assuming one city).
-  const locate = useCallback(async () => {
+  // `quiet` is for the automatic re-checks (app reopened, every few minutes): they never ask or show errors.
+  const locRef = useRef(null);
+  const lastLocate = useRef(0);
+  const locate = useCallback(async ({ quiet = false } = {}) => {
+    lastLocate.current = Date.now();
     const remembered = (key) => { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (x) { return null; } };
     const applyFix = (here) => {
+      const cur = locRef.current;
+      // Only move the list if you actually moved (about 150 m), so the screen doesn't reload for GPS jitter.
+      if (cur && !cur.manual && !cur.isDefault && cur.lat != null && distanceM(cur, here) < 150) return;
       const fix = { lat: here.lat, lng: here.lng, label: 'Near you', isDefault: false };
+      locRef.current = fix;
       setLoc(fix);
       setLocNote(null);
       try { localStorage.setItem('lp-last-fix', JSON.stringify({ ...fix, at: Date.now() })); } catch (x) { /* private mode */ }
     };
-    // A position from the last 10 minutes is fine, and comes back instantly.
+    const show = (l) => { locRef.current = l; setLoc(l); };
+    if (quiet) {
+      try { applyFix(await getLocation({ timeout: 15000, maxAge: 30000 })); } catch (e) { /* keep what we have */ }
+      return;
+    }
+    // First answer fast (a reading from the last 2 minutes), then always get a fresh one in the background.
     let err;
-    try { return applyFix(await getLocation({ timeout: 10000, maxAge: 600000 })); } catch (e) { err = e; }
+    try {
+      applyFix(await getLocation({ timeout: 8000, maxAge: 120000 }));
+      getLocation({ timeout: 20000, maxAge: 0 }).then(applyFix).catch(() => {});
+      return;
+    } catch (e) { err = e; }
     // GPS was slow (indoors, at night). Show the last place we knew while we try again, instead of asking.
     const last = remembered('lp-last-fix');
     const saved = remembered('lp-area');
     if (!err.denied) {
-      if (last && last.lat != null) setLoc({ ...last, isDefault: false });
-      else if (saved && saved.lat != null) setLoc({ ...saved, isDefault: false, manual: true });
-      try { return applyFix(await getLocation({ timeout: 25000, maxAge: 3600000 })); } catch (e) { err = e; }
+      if (last && last.lat != null) show({ ...last, isDefault: false });
+      else if (saved && saved.lat != null) show({ ...saved, isDefault: false, manual: true });
+      try { return applyFix(await getLocation({ timeout: 25000, maxAge: 0 })); } catch (e) { err = e; }
     }
-    if (last && last.lat != null && !err.denied) { setLoc({ ...last, isDefault: false }); setLocNote(null); return; }
-    if (saved && saved.lat != null) { setLoc({ ...saved, isDefault: false, manual: true }); setLocNote(null); return; }
-    if (last && last.lat != null) { setLoc({ ...last, isDefault: false }); setLocNote(null); return; }
+    if (last && last.lat != null && !err.denied) { show({ ...last, isDefault: false }); setLocNote(null); return; }
+    if (saved && saved.lat != null) { show({ ...saved, isDefault: false, manual: true }); setLocNote(null); return; }
+    if (last && last.lat != null) { show({ ...last, isDefault: false }); setLocNote(null); return; }
     // We've never known where they are: only now ask.
-    setLoc({ ...DEFAULT_LOCATION, label: 'Set your area' });
+    show({ ...DEFAULT_LOCATION, label: 'Set your area' });
     setLocNote(`${err.message} Tap “Set your area” to see places near you.`);
     setPicking(true);
   }, []);
 
+  // Re-check by itself: when the app comes back to the screen (after 30 s away) and every 3 minutes while open.
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (locRef.current && locRef.current.manual) return; // they picked an area by hand; leave it
+      if (Date.now() - lastLocate.current > 30000) locate({ quiet: true });
+    };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    const t = setInterval(() => { if (Date.now() - lastLocate.current > 170000) again(); }, 60000);
+    return () => { document.removeEventListener('visibilitychange', again); window.removeEventListener('focus', again); clearInterval(t); };
+  }, [locate]);
+
   const pickArea = useCallback((p) => {
     const area = { lat: p.lat, lng: p.lng, label: p.name };
     try { localStorage.setItem('lp-area', JSON.stringify(area)); } catch (x) { /* private mode */ }
-    setLoc({ ...area, isDefault: false, manual: true });
+    locRef.current = { ...area, isDefault: false, manual: true };
+    setLoc(locRef.current);
     setLocNote(null);
     setPicking(false);
   }, []);
@@ -219,7 +250,7 @@ export default function App() {
         )}
       </main>
 
-      {picking && <AreaPicker onPick={pickArea} onUseGps={() => { setPicking(false); locate(); }} onClose={() => setPicking(false)} />}
+      {picking && <AreaPicker onPick={pickArea} onUseGps={() => { setPicking(false); locRef.current = null; locate(); }} onClose={() => setPicking(false)} />}
 
       {route.name === 'checkin' && (
         <NearbyCheckIn onClose={back} onPick={(id) => { window.location.replace(`#/place/${encodeURIComponent(id)}`); }} />
