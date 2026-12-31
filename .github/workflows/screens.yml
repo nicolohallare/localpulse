@@ -37,6 +37,7 @@ jobs:
             console.log('RESULT', n, '| option shown:', c, '| selected:', c ? await btn.getAttribute('aria-pressed') : '-', '| heading:', await pg.locator('h2').filter({ hasText: /Inside|Top picks/ }).allInnerTexts());
             if (c) await btn.scrollIntoViewIfNeeded();
             await pg.waitForTimeout(1500);
+            const h2 = pg.locator('.pick-photo').first(); if (await h2.count()) { await h2.evaluate((e) => window.scrollTo(0, e.getBoundingClientRect().top + window.scrollY - 260)); await pg.waitForTimeout(3000); const r = await h2.boundingBox(); console.log('RESULT card photo', Math.round(r.width) + 'x' + Math.round(r.height)); }
             await pg.screenshot({ path: `${n}.png` });
           };
           await pg.goto(SITE + '/', { waitUntil: 'networkidle' }).catch(() => {});
