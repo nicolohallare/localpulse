@@ -310,7 +310,7 @@ export default function Discover({ loc, locNote, onRetryLocation, michelin, onOp
   // Top picks: nearby places + trending places, scored on rating, check-ins, buzz, MICHELIN, distance and open-now.
   const trendById = Object.fromEntries(((trending && trending.items) || []).map((it) => [it.place.id, it]));
   const pool = (() => {
-    if (query) return sorted;
+    if (query || mallOn) return sorted; // inside a mall: only its own places, no trending ones from elsewhere
     const seen = new Set(sorted.map((p) => p.id));
     const extra = ((trending && trending.items) || []).map((it) => withPromo({ ...it.place, dist: distanceM(loc, it.place) })).filter((p) => !seen.has(p.id));
     return [...sorted, ...applyFilters(extra, filters)];

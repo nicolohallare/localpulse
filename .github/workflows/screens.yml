@@ -46,6 +46,12 @@ jobs:
           await pg.getByRole('button', { name: 'Inside the mall' }).click();
           await pg.waitForTimeout(3000);
           await state('m2-inside');
+          const more = pg.getByRole('button', { name: /Show all/ }).first();
+          if (await more.count()) { await more.click(); await pg.waitForTimeout(2000); }
+          const shown = await pg.locator('.pick-name, .place-row .row-title').allInnerTexts();
+          const ok = await pg.evaluate(() => fetch('/api/places/mall?lat=14.59200&lng=121.05900').then((r) => r.json()));
+          const names = new Set(ok.places.map((x) => x.name.trim()));
+          console.log('RESULT list', shown.length, 'shown;', names.size, 'in the mall; not from the mall:', JSON.stringify(shown.filter((n) => !names.has(n.trim()))));
           // walk to the other end of the mall (about 190 m), app re-checks by itself
           await ctx.setGeolocation({ latitude: 14.5905, longitude: 121.0598 });
           await pg.waitForTimeout(32000);
