@@ -29,34 +29,28 @@ jobs:
           const M = [14.5636, 121.0324];
           const b = await chromium.launch();
           const ctx = await b.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true,
-            geolocation: { latitude: M[0], longitude: M[1] }, permissions: ['geolocation'], colorScheme: 'light', locale: 'en-PH' });
+            geolocation: { latitude: 14.5920, longitude: 121.0590 }, permissions: ['geolocation'], colorScheme: 'light', locale: 'en-PH' });
           const pg = await ctx.newPage();
-          const shot = async (n) => { await pg.screenshot({ path: `${n}.png` }); console.log('shot', n); };
-          // Texas Roadhouse Estancia, viewed from Makati (about 4 km away)
-          await pg.goto(SITE + '/#/place/ChIJe-scLi3JlzMRLFY4NKbBRz8', { waitUntil: 'networkidle' }).catch(() => {});
-          await pg.waitForTimeout(5000);
-          await pg.getByRole('button', { name: /Save to Want to try/ }).click();
-          await pg.waitForTimeout(2500);
-          await shot('s1-saved');
-          await pg.waitForTimeout(4000);
-          await pg.getByRole('button', { name: /Check in here/ }).click();
-          await pg.waitForTimeout(6000);
-          await shot('s2-too-far');
+          const state = async (n) => {
+            const btn = pg.getByRole('button', { name: 'Inside the mall' });
+            const c = await btn.count();
+            console.log('RESULT', n, '| option shown:', c, '| selected:', c ? await btn.getAttribute('aria-pressed') : '-', '| heading:', await pg.locator('h2').filter({ hasText: /Inside|Top picks/ }).allInnerTexts());
+            if (c) await btn.scrollIntoViewIfNeeded();
+            await pg.waitForTimeout(1500);
+            await pg.screenshot({ path: `${n}.png` });
+          };
           await pg.goto(SITE + '/', { waitUntil: 'networkidle' }).catch(() => {});
-          await pg.reload({ waitUntil: 'networkidle' }).catch(() => {});
           await pg.waitForTimeout(8000);
-          const h = pg.getByRole('heading', { name: 'You wanted to try' });
-          console.log('rail count', await h.count());
-          if (await h.count()) await h.scrollIntoViewIfNeeded();
-          await pg.waitForTimeout(1500);
-          await shot('s3-rail');
-          // tidy up: remove the test save
-          await pg.goto(SITE + '/#/place/ChIJe-scLi3JlzMRLFY4NKbBRz8', { waitUntil: 'networkidle' }).catch(() => {});
-          await pg.waitForTimeout(5000);
-          const on = pg.getByRole('button', { name: /Saved to Want to try/ });
-          console.log('saved state kept', await on.count());
-          if (await on.count()) { await on.click(); await pg.waitForTimeout(2500); }
-          await shot('s4-removed');
+          await state('m1-open');
+          await pg.getByRole('button', { name: 'Inside the mall' }).click();
+          await pg.waitForTimeout(3000);
+          await state('m2-inside');
+          // walk to the other end of the mall (about 190 m), app re-checks by itself
+          await ctx.setGeolocation({ latitude: 14.5905, longitude: 121.0598 });
+          await pg.waitForTimeout(32000);
+          await pg.evaluate(() => window.dispatchEvent(new Event('focus')));
+          await pg.waitForTimeout(9000);
+          await state('m3-walked');
           await ctx.close();
           await b.close();
           JS

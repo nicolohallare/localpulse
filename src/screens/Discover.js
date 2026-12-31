@@ -86,6 +86,7 @@ export default function Discover({ loc, locNote, onRetryLocation, michelin, onOp
   const [mallHere, setMallHere] = useState(null);
   const [inMall, setInMall] = useState(false); // off by default: the person chooses
   const mallKey = useRef('');
+  const mallId = useRef(null);
   // Places you saved ("Want to try"). Reloaded each time you come back to Discover.
   const [wanted, setWanted] = useState([]);
   useEffect(() => { if (active) wantedPlaces().then(setWanted).catch(() => {}); }, [active]);
@@ -117,11 +118,13 @@ export default function Discover({ loc, locNote, onRetryLocation, michelin, onOp
           .then((d) => {
             if (mallKey.current !== mk) return;
             const ok = d && d.mall && (d.places || []).length >= 8;
-            setInMall(false);
+            // Walking around the same mall keeps your choice; a different place starts at "All nearby".
+            const now = ok ? d.mall.placeId : null;
+            if (now !== mallId.current) { mallId.current = now; setInMall(false); }
             setMallHere(ok ? d : null);
             if (ok) loadStats(d.places);
           })
-          .catch(() => setMallHere(null));
+          .catch(() => { if (mallKey.current === mk) mallKey.current = ''; }); // try again on the next refresh
       }
       // Refresh trending whenever you're somewhere new (about 1 km), but not while still finding you.
       const key = `${loc.lat.toFixed(2)},${loc.lng.toFixed(2)}`;
