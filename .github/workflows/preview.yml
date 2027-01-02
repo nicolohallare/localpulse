@@ -1,0 +1,38 @@
+name: Share preview check
+
+# Opens share links the way Facebook does and reports how fast and how big the preview image is.
+on:
+  workflow_dispatch:
+    inputs:
+      ids:
+        description: check-in ids, space separated
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch as Facebook
+        env:
+          IDS: ${{ inputs.ids }}
+        run: |
+          UA='facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)'
+          mkdir out
+          for id in $IDS; do
+            curl -s -A "$UA" -o page.html -w "RESULT page $id code=%{http_code} t=%{time_total}s\n" "https://ubebanana.app/c/$id"
+            img=$(grep -oP 'og:image" content="\K[^"]+' page.html | sed 's/&amp;/\&/g')
+            echo "RESULT img $img"
+            for n in 1 2; do
+              curl -s -A "$UA" -D h.txt -o "out/$id" -w "RESULT try$n code=%{http_code} type=%{content_type} bytes=%{size_download} first=%{time_starttransfer}s total=%{time_total}s\n" "$img"
+              grep -iE '^(x-vercel-cache|content-length|cache-control|age):' h.txt | tr -d '\r' | sed 's/^/RESULT   /'
+            done
+            file "out/$id" | sed 's/^/RESULT /'
+          done
+      - uses: actions/checkout@v4
+        with: { ref: screens, path: s }
+      - run: |
+          for f in out/*; do cp "$f" "s/og-$(basename $f | cut -c1-8).$(file -b --extension $f | cut -d/ -f1)"; done
+          cd s && git config user.name bot && git config user.email bot@users.noreply.github.com && git add -A && git commit -qm "preview images" && git push -q || true
