@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { isNativeApp } from './lib';
 import { shareUrl } from './game';
 import { Icon } from './ui';
@@ -33,6 +33,10 @@ export async function shareElsewhere(visitId, placeName) {
 
 export function ShareTake({ visitId, placeName, compact = false }) {
   const [note, setNote] = useState(null);
+  // Right after a check-in, have the share picture drawn now, so it's ready when Facebook asks for it.
+  useEffect(() => {
+    if (visitId && !compact) { const i = new Image(); i.src = `/i/c/${visitId}.jpg`; }
+  }, [visitId, compact]);
   if (!visitId) return null;
   async function more() {
     const r = await shareElsewhere(visitId, placeName);

@@ -397,7 +397,7 @@ function render(element, cache, fonts, square = false) {
     height: square ? 1080 : 630,
     ...(fonts ? { fonts } : {}),
     // Lowercase on purpose: @vercel/og sets its own 'cache-control' and spreads ours over it.
-    headers: { 'cache-control': cache },
+    headers: { 'cache-control': cache, 'x-card': cache === CACHE_ERR ? 'fallback' : 'ok' },
   });
 }
 

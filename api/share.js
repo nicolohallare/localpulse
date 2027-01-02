@@ -246,7 +246,7 @@ function page({ title, description, url, image, appPath, platform, stores, seeLa
 <meta property="og:description" content="${d}">
 <meta property="og:url" content="${u}">
 <meta property="og:image" content="${img}">
-<meta property="og:image:type" content="image/png">
+<meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${t}">
@@ -287,8 +287,35 @@ function page({ title, description, url, image, appPath, platform, stores, seeLa
 </html>`;
 }
 
+// GET /i/:t/:id.jpg -> the share card as a small JPEG. /api/og draws a PNG of about 1 MB, which is slow
+// to load on mobile data. This runs in Singapore, so a card the app has already asked for is ready
+// when Facebook asks from abroad.
+async function sendImage(t, id, site, res) {
+  const valid = TYPES[t] && TYPES[t].re.test(id);
+  const png = `${site}/api/og?${valid ? `t=${t}&id=${encodeURIComponent(id)}&` : ''}v=4`;
+  try {
+    const r = await fetch(png, { signal: AbortSignal.timeout(20000) });
+    if (!r.ok) throw new Error(`og ${r.status}`);
+    const { default: sharp } = await import('sharp');
+    const jpg = await sharp(Buffer.from(await r.arrayBuffer())).flatten({ background: '#4B1F7A' }).jpeg({ quality: 82, mozjpeg: true }).toBuffer();
+    const keep = r.headers.get('x-card') === 'fallback' ? 300 : t === 'c' ? 86400 : 3600;
+    res.setHeader('Content-Type', 'image/jpeg');
+    res.setHeader('Cache-Control', `public, max-age=300, s-maxage=${keep}, stale-while-revalidate=86400`);
+    res.status(200).send(jpg);
+  } catch (e) {
+    console.error('share image', e && e.message);
+    res.setHeader('Cache-Control', 'no-store');
+    res.redirect(302, png);
+  }
+}
+
 export default async function handler(req, res) {
   const q = req.query || {};
+  if (q.img) {
+    const h = String(req.headers['x-forwarded-host'] || req.headers.host || '');
+    await sendImage(String(q.t || ''), String(q.id || '').replace(/\.jpg$/, ''), /^[a-z0-9.-]+$/i.test(h) ? `https://${h}` : SITE, res);
+    return;
+  }
   const t = String(q.t || '');
   const id = String(q.id || '');
   const type = TYPES[t];
@@ -314,12 +341,12 @@ export default async function handler(req, res) {
       platform,
       stores,
       url: t === 'm' ? `${site}/michelin${id === 'tw' ? '-tw' : ''}` : `${site}/${t}/${enc}`,
-      image: `${site}/api/og?t=${t}&id=${enc}&v=3`,
+      image: `${site}/i/${t}/${enc}.jpg`,
       appPath: `/#/${type.route}/${id}`,
       ...(meta.appPath ? { appPath: meta.appPath } : {}),
     });
   } else {
-    html = page({ ...GENERIC, platform, stores, url: `${site}/`, image: `${site}/api/og?v=3`, appPath: '/' });
+    html = page({ ...GENERIC, platform, stores, url: `${site}/`, image: `${site}/i/x/card.jpg`, appPath: '/' });
   }
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');

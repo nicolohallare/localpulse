@@ -8,6 +8,10 @@
       "destination": "/about.html"
     },
     {
+      "source": "/i/:t/:id",
+      "destination": "/api/share?img=1&t=:t&id=:id"
+    },
+    {
       "source": "/p/:id",
       "destination": "/api/share?t=p&id=:id"
     },
